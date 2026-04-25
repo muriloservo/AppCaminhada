@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Caminhada Assistida</title>
+
+<style>
+body {
+    font-family: Arial;
+    text-align: center;
+    background: white;
+    margin: 0;
+    padding: 20px;
+}
+
+h1 {
+    color: #333;
+}
+
+button {
+    padding: 15px;
+    margin: 10px;
+    border: none;
+    border-radius: 10px;
+    font-size: 18px;
+    cursor: pointer;
+}
+
+#start { background: blue; color: white; }
+#stop { background: red; color: white; }
+
+.info {
+    font-size: 20px;
+    margin-top: 10px;
+}
+
+#ruas {
+    margin-top: 20px;
+    text-align: left;
+    max-height: 200px;
+    overflow-y: auto;
+}
+</style>
+</head>
+
+<body>
+
+<h1>🚶 Caminhada Assistida</h1>
+
+<button id="start" onclick="iniciar()">Iniciar</button>
+<button id="stop" onclick="parar()">Finalizar</button>
+
+<div class="info" id="distancia">Distância: 0 km</div>
+<div class="info" id="calorias">Calorias: 0 kcal</div>
+<div class="info" id="ruaAtual">Rua atual: -</div>
+
+<div id="ruas"></div>
+
+<script>
+let watchId;
+let ultimaPosicao = null;
+let distanciaTotal = 0;
+let ruasVisitadas = new Set();
+
+const peso = 70; // kg (pode mudar depois)
+
+function iniciar() {
+    if (!navigator.geolocation) {
+        alert("GPS não suportado");
+        return;
+    }
+
+    distanciaTotal = 0;
+    ultimaPosicao = null;
+    ruasVisitadas.clear();
+    document.getElementById("ruas").innerHTML = "";
+
+    watchId = navigator.geolocation.watchPosition(
+        sucesso,
+        erro,
+        { enableHighAccuracy: true }
+    );
+
+    alert("Caminhada iniciada!");
+}
+
+function parar() {
+    if (watchId) {
+        navigator.geolocation.clearWatch(watchId);
+        alert("Caminhada finalizada!");
+    }
+}
+
+async function sucesso(pos) {
+    const lat = pos.coords.latitude;
+    const lon = pos.coords.longitude;
+
+    if (ultimaPosicao) {
+        const dist = calcularDistancia(
+            ultimaPosicao.lat,
+            ultimaPosicao.lon,
+            lat,
+            lon
+        );
+        distanciaTotal += dist;
+    }
+
+    ultimaPosicao = { lat, lon };
+
+    atualizarDistancia();
+    atualizarCalorias();
+    obterRua(lat, lon);
+}
+
+function atualizarDistancia() {
+    document.getElementById("distancia").innerText =
+        "Distância: " + (distanciaTotal / 1000).toFixed(2) + " km";
+}
+
+function atualizarCalorias() {
+    // Fórmula simples: kcal ≈ peso * km
+    const km = distanciaTotal / 1000;
+    const kcal = km * peso;
+    document.getElementById("calorias").innerText =
+        "Calorias: " + kcal.toFixed(1) + " kcal";
+}
+
+async function obterRua(lat, lon) {
+    try {
+        const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}`;
+        const res = await fetch(url);
+        const data = await res.json();
+
+        const rua = data.address.road || "Rua desconhecida";
+
+        document.getElementById("ruaAtual").innerText =
+            "Rua atual: " + rua;
+
+        if (!ruasVisitadas.has(rua)) {
+            ruasVisitadas.add(rua);
+
+            const div = document.getElementById("ruas");
+            div.innerHTML += `<p>📍 ${rua}</p>`;
+        }
+
+    } catch {
+        document.getElementById("ruaAtual").innerText =
+            "Rua atual: erro ao carregar";
+    }
+}
+
+function erro() {
+    alert("Erro ao obter localização");
+}
+
+function calcularDistancia(lat1, lon1, lat2, lon2) {
+    const R = 6371000;
+
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+
+    const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(lat1 * Math.PI / 180) *
+        Math.cos(lat2 * Math.PI / 180) *
+        Math.sin(dLon / 2) ** 2;
+
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+    return R * c;
+}
+</script>
+
+</body>
+</html>
